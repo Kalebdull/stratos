@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>STRATOS — Sky Royale</title>
+  <meta name="description" content="50-pilot dogfight battle royale and 1v1 duels in your browser." />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M16 5 L26 24 L16 19 L6 24 Z' fill='%23fff'/%3E%3C/svg%3E" />
+  <script type="module" crossorigin src="./assets/index-CNJ6aptr.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D2-xxgUY.css">
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div id="boot">
+    <div class="boot-in">
+      <div class="logo">STRATOS</div>
+      <div class="boot-track"><i id="boot-bar"></i></div>
+      <div id="boot-msg" class="boot-msg">Preparing the hangar</div>
+    </div>
+  </div>
+
+  <section class="screen" id="title">
+    <div class="title-in">
+      <div class="eyebrow">SKY ROYALE · SEASON ONE</div>
+      <div class="logo big">STRATOS</div>
+      <p class="tagline">Fifty pilots. One shrinking sky.</p>
+      <div class="callsign"><input id="callsign" maxlength="16" placeholder="Callsign" autocomplete="off" spellcheck="false" /><button class="btn primary" id="enter">Enter hangar</button></div>
+    </div>
+  </section>
+
+  <section class="screen" id="menu">
+    <header class="top">
+      <div class="logo sm">STRATOS</div>
+      <nav class="tabs">
+        <button class="tab" data-tab="play">Play</button>
+        <button class="tab" data-tab="hangar">Hangar</button>
+        <button class="tab" data-tab="supply" id="tab-supply">Supply</button>
+        <button class="tab" data-tab="collection">Collection</button>
+        <button class="tab" data-tab="career">Career</button>
+      </nav>
+      <div class="me">
+        <div class="tokens"><span class="tk"></span><b id="top-tokens">0</b></div>
+        <div class="who"><b id="top-name"></b><small id="top-rank"></small></div>
+        <div class="lvl"><span id="top-lvl">LV 1</span><div class="xp"><i id="top-xp"></i></div></div>
+        <button class="icon" id="top-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
+    </header>
+    <main id="pane" class="pane"></main>
+    <div class="dcam" id="dcam" aria-hidden="true">
+      <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+      <div class="dcam-top"><span class="rec"></span>DRONE CAM <em id="dc-time">00:00</em></div>
+      <div class="dcam-bot"><span>ALT <b id="dc-alt">0.0</b> m</span><span>RNG <b id="dc-rng">0.0</b> m</span><span class="hint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> fly the drone</span></div>
+    </div>
+  </section>
+
+  <section class="screen" id="hud"></section>
+  <section class="screen" id="results"></section>
+
+  <div class="modal" id="lobby"><div class="modal-card lb"><div class="lb-body"></div></div></div>
+  <div class="modal" id="settings"><div class="modal-card st"><div class="st-body"></div></div></div>
+  <div class="modal" id="pause"><div class="modal-card st">
+    <h2>Paused</h2><p class="muted">Multiplayer keeps running in the background.</p>
+    <div class="col-btns"><button class="btn primary" id="p-resume">Resume</button><button class="btn" id="p-settings">Settings</button><button class="btn ghost" id="p-quit">Leave match</button></div>
+  </div></div>
+  <div id="loading"><div class="spinner"></div><span>Deploying</span></div>
+  <div id="toast"></div>
+
+</body>
+</html>
