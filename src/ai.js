@@ -25,7 +25,8 @@ export function think(bot, g, dt) {
     ai.target = best;
     if (!best) {
       const ang = Math.random() * Math.PI * 2, rr = Math.random() * zone.r * 0.6;
-      ai.wander.set(zone.cx + Math.cos(ang) * rr, 700 + Math.random() * 900, zone.cz + Math.sin(ang) * rr);
+      const [a0, a1] = g.world.cfg.alt || [700, 1600];
+      ai.wander.set(zone.cx + Math.cos(ang) * rr, a0 + Math.random() * (a1 - a0), zone.cz + Math.sin(ang) * rr);
     }
   }
 
@@ -45,7 +46,7 @@ export function think(bot, g, dt) {
   } else if (ai.target) {
     const t = ai.target;
     const d = t.pos.distanceTo(bot.pos);
-    const tof = d / 1250;
+    const tof = d / 1000;
     aim.copy(t.pos).addScaledVector(t.vel, tof * (0.6 + skill * 0.4));
     const err = (1 - skill) * 0.06 * d;
     aim.x += Math.sin(ai.wobble * 1.7) * err; aim.y += Math.cos(ai.wobble * 1.3) * err; aim.z += Math.sin(ai.wobble * 2.1 + 1) * err;
@@ -63,7 +64,7 @@ export function think(bot, g, dt) {
   const dz = Math.hypot(bot.pos.x - zone.cx, bot.pos.z - zone.cz);
   if (dz > zone.r * 0.88) {
     const k = Math.min(1, (dz - zone.r * 0.88) / 300);
-    _b.set(zone.cx, Math.max(bot.pos.y, 700), zone.cz);
+    _b.set(zone.cx, Math.max(bot.pos.y, (g.world.cfg.alt || [700])[0]), zone.cz);
     aim.lerp(_b, k);
     boost = boost || dz > zone.r;
   }
@@ -73,11 +74,20 @@ export function think(bot, g, dt) {
   _b.copy(bot.pos).addScaledVector(bot.fwd, look);
   const ground = Math.max(g.world.heightAt(_b.x, _b.z), g.world.heightAt(bot.pos.x, bot.pos.z));
   const clearance = bot.pos.y - ground;
-  if (clearance < 260 || _b.y < ground + 200) {
-    aim.copy(bot.pos).addScaledVector(bot.fwd, 400); aim.y = bot.pos.y + 600;
+  const minC = g.world.cfg.minClear || 260;
+  if (clearance < minC || _b.y < ground + minC * 0.75) {
+    aim.copy(bot.pos).addScaledVector(bot.fwd, 400); aim.y = bot.pos.y + minC * 2.2;
     fire = false;
   }
-  if (bot.pos.y > 4200) aim.y = Math.min(aim.y, 2500);
+  // ride / structure avoidance (amusement park)
+  if (g.world.hasStructures) {
+    for (const k of [0.7, 1.4, 2.2]) {
+      _b.copy(bot.pos).addScaledVector(bot.fwd, bot.speed * k);
+      if (g.world.collide(_b, 18)) { aim.copy(bot.pos).addScaledVector(bot.fwd, 300); aim.y = bot.pos.y + 500; fire = false; break; }
+    }
+  }
+  const ceil = g.world.cfg.ceil || 4200;
+  if (bot.pos.y > ceil * 0.8) aim.y = Math.min(aim.y, ceil * 0.55);
 
   return { aim, fire, boost, missile };
 }

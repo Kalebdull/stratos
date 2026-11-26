@@ -9,10 +9,11 @@ import { sfx, engineSound } from './audio.js';
 import { profile } from './profile.js';
 import { computeStats } from './data.js';
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const HIT_R = 8;
+export const BULLET = 950;
 
 const ZONE_PHASES = [
   { wait: 35, shrink: 40, r: 3300, dps: 3 }, { wait: 28, shrink: 34, r: 2100, dps: 5 }, { wait: 22, shrink: 30, r: 1200, dps: 8 },
@@ -36,7 +37,7 @@ export class Game {
     this.planes = new Map(); this.planeList = [];
     this.bullets = []; this.missiles = []; this.flares = [];
     this.time = 0; this.state = 'countdown'; this.countdown = 4;
-    this.aimYaw = 0; this.aimPitch = 0; this.aimDir = new THREE.Vector3(0, 0, -1); this.camDir = new THREE.Vector3(0, 0, -1);
+    this.ctl = { heading: 0, pitch: 0, bank: 0, lr: 0, ud: 0 }; this.mslCd = 0; this.flareCd = 0; this.camDir = new THREE.Vector3(0, 0, -1);
     this.camOff = new THREE.Vector3(0, 8, 30); this.shake = 0;
     this.sendT = 0; this.botSendT = 0; this.syncT = 0;
     this.humanAggro = cfg.mode === 'br' ? 1.25 : 1;
@@ -44,7 +45,7 @@ export class Game {
     this.spectate = null;
     this.missileId = 0;
     this.myPlacement = 0;
-    this.buildZone(cfg.seed);
+    this.buildZone(cfg.seed, cfg.map === 'park');
     this.zoneNow = this.zoneAt(0);
     this.missileMesh = new THREE.Group();
     this.scene.add(this.missileMesh);
@@ -52,11 +53,18 @@ export class Game {
     for (const r of cfg.roster) this.addPlane(r);
     this.me = this.planes.get(cfg.meId);
     this.aliveCount = this.planeList.length;
-    this.aimFromPlane();
+    this.initCtl();
     this.hud.reset(this);
     this.hud.banner('<small>SYSTEMS ONLINE</small><b>4</b>');
     this.bindNet();
-    this.bulletMat = { me: new THREE.Color(2.6, 2.2, 1.2), bot: new THREE.Color(2.6, 0.9, 0.5), human: new THREE.Color(1.2, 2.2, 2.8) };
+    this.bulletMat = { me: new THREE.Color(3.2, 2.6, 1.3), bot: new THREE.Color(3.0, 1.0, 0.6), human: new THREE.Color(1.4, 2.4, 3.2) };
+    // sun shadow that follows the player so jets get real self-shadowing
+    const sun = this.world.sun;
+    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 1200 });
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+    this.scene.add(sun.target);
+    this.sunOff = sun.position.clone().normalize().multiplyScalar(500);
   }
 
   // -------------------------------------------------------------- setup
@@ -80,14 +88,15 @@ export class Game {
     const pick = (arr, w) => { let t = rnd() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < arr.length; i++) { t -= w[i]; if (t <= 0) return arr[i]; } return arr[0]; };
     const names = [...'Maverick Halcyon Ghost Vortex Talon Nyx Cipher Rook Sable Kodiak Echo Jett Phoenix Raptor Specter Onyx Blaze Hex Zenith Comet Atlas Orion Vega Rigel Lynx Banshee Wyvern Saber Nomad Flint Rogue Kite Ember Pulse Quasar Drift Static Mako Volt Corsair Hawk Shrike Tempest Iris Kairo Lumen Axiom Strider Polaris Aero Skye'.split(' ')];
     for (let i = names.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [names[i], names[j]] = [names[j], names[i]]; }
+    const park = mapId === 'park';
     const spawnAt = (i) => {
       if (mode !== 'br') {
         const side = i === 0 ? 1 : -1;
-        return { x: 0, y: 1500, z: side * 2200, yaw: side > 0 ? 0 : Math.PI };
+        return { x: 0, y: park ? 240 : 1500, z: side * (park ? 1100 : 2200), yaw: side > 0 ? 0 : Math.PI };
       }
-      const a = (i / total) * Math.PI * 2 + rnd() * 0.08, r = 3400 + rnd() * 1200;
+      const a = (i / total) * Math.PI * 2 + rnd() * 0.08, r = park ? 750 + rnd() * 650 : 3400 + rnd() * 1200;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      return { x, y: 1300 + rnd() * 700, z, yaw: Math.atan2(x, z) };
+      return { x, y: park ? 170 + rnd() * 140 : 1300 + rnd() * 700, z, yaw: Math.atan2(x, z) };
     };
     // interleave humans so friends do not spawn on top of each other
     const humanSlots = new Set();
@@ -102,23 +111,24 @@ export class Game {
         stats: botStats(acId, rnd), ...s,
       });
     }
-    void mapId;
     return list;
   }
 
-  buildZone(seed) {
+  buildZone(seed, park) {
     const rnd = mulberry(seed + 99);
-    if (this.mode !== 'br') { this.zone = { phases: [], c0: { cx: 0, cz: 0, r: 3600 } }; return; }
-    let cx = 0, cz = 0, r = 5200;
+    const K = park ? 0.45 : 1;
+    if (this.mode !== 'br') { this.zone = { phases: [], c0: { cx: 0, cz: 0, r: park ? 1900 : 3600 } }; return; }
+    let cx = 0, cz = 0, r = 5200 * K;
     const phases = [];
     let t = 0;
     for (const ph of ZONE_PHASES) {
-      const a = rnd() * Math.PI * 2, d = rnd() * (r - ph.r) * 0.55;
+      const pr = Math.max(60, ph.r * K);
+      const a = rnd() * Math.PI * 2, d = rnd() * (r - pr) * (park ? 0.15 : 0.55);
       const ncx = cx + Math.cos(a) * d, ncz = cz + Math.sin(a) * d;
-      phases.push({ t0: t, t1: t + ph.wait, t2: t + ph.wait + ph.shrink, from: { cx, cz, r }, to: { cx: ncx, cz: ncz, r: ph.r }, dps: ph.dps });
-      t += ph.wait + ph.shrink; cx = ncx; cz = ncz; r = ph.r;
+      phases.push({ t0: t, t1: t + ph.wait, t2: t + ph.wait + ph.shrink, from: { cx, cz, r }, to: { cx: ncx, cz: ncz, r: pr }, dps: ph.dps });
+      t += ph.wait + ph.shrink; cx = ncx; cz = ncz; r = pr;
     }
-    this.zone = { phases, c0: { cx: 0, cz: 0, r: 5200 } };
+    this.zone = { phases, c0: { cx: 0, cz: 0, r: 5200 * K } };
   }
 
   zoneAt(t) {
@@ -135,10 +145,10 @@ export class Game {
   }
   outsideZone(p) { const z = this.zoneNow; return Math.hypot(p.pos.x - z.cx, p.pos.z - z.cz) > z.r; }
 
-  aimFromPlane() {
+  initCtl() {
     const f = this.me.fwd;
-    this.aimYaw = Math.atan2(-f.x, -f.z); this.aimPitch = Math.asin(clamp(f.y, -1, 1));
-    this.aimDir.copy(f); this.camDir.copy(f);
+    Object.assign(this.ctl, { heading: Math.atan2(-f.x, -f.z), pitch: Math.asin(clamp(f.y, -1, 1)), bank: 0, lr: 0, ud: 0 });
+    this.camDir.copy(f);
   }
 
   opponentKills() { let m = 0; for (const p of this.planeList) if (p !== this.me) m = Math.max(m, p.kills); return m; }
@@ -182,9 +192,11 @@ export class Game {
     if (p.local) { p.heat += 0.021 / p.stats.cooling; if (p.heat >= 1) { p.heat = 1; p.overheated = true; } }
     p.gunSide *= -1;
     _v.set(p.gunSide * 1.1, -0.3, -p.ac.L * 0.3).applyQuaternion(p.quat).add(p.pos);
-    const spread = p.isBot ? 0.012 : 0.006;
-    _w.copy(p.fwd).add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread)).normalize();
-    const b = { pos: _v.clone(), prev: _v.clone(), vel: _w.clone().multiplyScalar(1150).add(p.vel), life: 1.5, owner: p, dmg: p.stats.gunDmg, auth: p.local, color: p.isMe ? this.bulletMat.me : p.human ? this.bulletMat.human : this.bulletMat.bot };
+    const spread = p.isBot ? 0.012 : 0.004;
+    _w.copy(p.fwd);
+    if (p.isMe && this.assist) _w.lerp(this.assist, 0.9).normalize(); // aim assist toward the lead point
+    _w.add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread)).normalize();
+    const b = { pos: _v.clone(), prev: _v.clone(), vel: _w.clone().multiplyScalar(BULLET).add(p.vel), life: 1.5, owner: p, dmg: p.stats.gunDmg, auth: p.local, color: p.isMe ? this.bulletMat.me : p.human ? this.bulletMat.human : this.bulletMat.bot };
     this.bullets.push(b);
     this.fx.muzzle(_v, p.vel);
     if (p.isMe) sfx.gun(1);
@@ -196,7 +208,7 @@ export class Game {
     for (const b of this.bullets) {
       b.prev.copy(b.pos); b.pos.addScaledVector(b.vel, dt); b.life -= dt;
       if (b.life <= 0) continue;
-      if (b.pos.y < this.world.heightAt(b.pos.x, b.pos.z)) { this.fx.hit(b.pos, b.vel.clone().normalize()); continue; }
+      if (b.pos.y < this.world.heightAt(b.pos.x, b.pos.z) || this.world.collide(b.pos, 0)) { this.fx.hit(b.pos, b.vel.clone().normalize()); continue; }
       let hit = null;
       for (const p of this.planeList) {
         if (p === b.owner || !p.alive) continue;
@@ -222,7 +234,7 @@ export class Game {
   damage(target, dmg, attacker, cause) {
     if (!target.alive) return;
     if (attacker) attacker.damageDealt += dmg;
-    if (attacker?.isMe) { this.hud.hitmarker(target.hp - dmg <= 0); sfx.hit(); }
+    if (attacker?.isMe) { this.hud.hitmarker(target.hp - dmg <= 0); this.hud.dmgNumber(target.pos, dmg, this.camera); sfx.hit(); }
     if (target.local) this.applyDamage(target, dmg, attacker?.id, cause);
     else this.net?.send({ t: 'hit', target: target.id, dmg, by: attacker?.id, cause }, target.owner);
   }
@@ -285,7 +297,7 @@ export class Game {
     const flip = Math.random() < 0.5 ? 1 : -1;
     _q.setFromEuler(new THREE.Euler(0, flip > 0 ? s.yaw : s.yaw + Math.PI, 0, 'YXZ'));
     p.place(new THREE.Vector3(s.x, s.y, s.z * flip), _q);
-    if (p.isMe) { this.aimFromPlane(); this.hud.banner(''); this.spectate = null; }
+    if (p.isMe) { this.initCtl(); this.hud.banner(''); this.spectate = null; }
   }
 
   // ---- missiles
@@ -348,7 +360,7 @@ export class Game {
         m.smokeT = 0.02;
         this.fx.smoke.emit(m.pos, _w.set((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4), { life: 2.2, size: 2.5, size1: 11, color: 0xf2f2f2, color1: 0xb8bcc4, alpha: 0.7, drag: 1 });
       }
-      let boom = m.life <= 0 || m.pos.y < this.world.heightAt(m.pos.x, m.pos.z);
+      let boom = m.life <= 0 || m.pos.y < this.world.heightAt(m.pos.x, m.pos.z) || this.world.collide(m.pos, 1);
       if (!boom && m.decoy && m.pos.distanceTo(m.decoy.pos) < 25) boom = true;
       if (!boom && !m.decoy && m.target.alive && m.pos.distanceTo(m.target.pos) < 16) {
         boom = true;
@@ -389,28 +401,57 @@ export class Game {
 
   // -------------------------------------------------------------- loop
   controlMe(dt) {
-    const me = this.me, inp = this.input;
-    const { dx, dy } = inp.consume();
-    const sens = 0.0022 * profile.settings.sens;
-    const inv = profile.settings.invertY ? -1 : 1;
-    this.aimYaw -= dx * sens; this.aimPitch -= dy * sens * inv;
-    if (inp.down('ArrowLeft')) this.aimYaw += 1.4 * dt;
-    if (inp.down('ArrowRight')) this.aimYaw -= 1.4 * dt;
-    if (inp.down('ArrowUp')) this.aimPitch += 1.0 * dt * inv;
-    if (inp.down('ArrowDown')) this.aimPitch -= 1.0 * dt * inv;
-    this.aimPitch = clamp(this.aimPitch, -1.45, 1.45);
-    this.aimDir.set(-Math.sin(this.aimYaw) * Math.cos(this.aimPitch), Math.sin(this.aimPitch), -Math.cos(this.aimYaw) * Math.cos(this.aimPitch));
-    // keep the aim from drifting too far from the nose
-    if (this.aimDir.angleTo(me.fwd) > 1.9) { this.aimDir.lerp(me.fwd, 0.08).normalize(); this.aimYaw = Math.atan2(-this.aimDir.x, -this.aimDir.z); this.aimPitch = Math.asin(this.aimDir.y); }
-    const roll = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0);
-    me.steer(dt, _v.copy(this.aimDir).multiplyScalar(1000).add(me.pos), roll);
-    if (inp.down('KeyW')) me.throttle = Math.min(1, me.throttle + dt * 0.8);
-    if (inp.down('KeyS')) me.throttle = Math.max(0, me.throttle - dt * 0.8);
-    const t = inp.touch;
-    me.boosting = inp.down('ShiftLeft') || inp.down('ShiftRight') || t.boost;
-    me.firing = this.state === 'live' && (inp.mouse.left || inp.down('Space') || t.fire);
-    if (this.state === 'live' && (inp.hit('Mouse2') || inp.hit('KeyF') || t.msl)) { this.launchMissile(me); t.msl = false; }
-    if (inp.hit('KeyC') || inp.hit('KeyX') || t.flare) { this.dropFlares(me); t.flare = false; }
+    const me = this.me, inp = this.input, c = this.ctl;
+    inp.consume();
+    const k = (a, b) => inp.down(a) || inp.down(b);
+    let lr = (k('ArrowRight', 'KeyD') ? 1 : 0) - (k('ArrowLeft', 'KeyA') ? 1 : 0);
+    let ud = (k('ArrowUp', 'KeyW') ? 1 : 0) - (k('ArrowDown', 'KeyS') ? 1 : 0);
+    if (inp.stick) { lr = clamp(lr + inp.stick.x, -1, 1); ud = clamp(ud - inp.stick.y, -1, 1); }
+    if (profile.settings.invertY) ud = -ud;
+    const ag = me.stats.agility;
+    c.lr += (lr - c.lr) * Math.min(1, dt * 7);
+    c.ud += (ud - c.ud) * Math.min(1, dt * 7);
+    const MAXB = 1.2;
+    c.bank += (c.lr * MAXB - c.bank) * Math.min(1, dt * 5);
+    c.heading -= (Math.sin(c.bank) / Math.sin(MAXB)) * 1.1 * ag * dt * (me.boostOn ? 0.85 : 1);
+    c.pitch += c.ud * 1.0 * ag * dt;
+    if (Math.abs(ud) < 0.1) c.pitch *= 1 - dt * 0.45; // gently levels off when you let go
+    c.pitch = clamp(c.pitch, -1.25, 1.25);
+    // soft ceiling keeps the fight down among the rides
+    const ceil = this.world.cfg.ceil;
+    if (ceil && me.pos.y > ceil) {
+      const over = Math.min(1, (me.pos.y - ceil) / 250);
+      c.pitch = Math.min(c.pitch, 0.6 - over * 0.9);
+      if (!this._ceilT || this.time - this._ceilT > 4) { this._ceilT = this.time; this.hud.toast('<small>CEILING</small><b>STAY LOW · FLY THE RIDES</b>', 'msl'); }
+    }
+    me.quat.setFromEuler(_e.set(c.pitch, c.heading, -c.bank, 'YXZ'));
+    me.turnLoad = Math.min(1, Math.abs(c.lr) * 0.7 + Math.abs(c.ud) * 0.6);
+    me.throttle = 0.85;
+    me.boosting = k('ShiftLeft', 'ShiftRight') || inp.touch.boost;
+    me.firing = this.state === 'live' && (inp.down('Space') || inp.mouse.left || inp.touch.fire);
+    // missiles launch on their own when locked and you're on the trigger; flares are automatic
+    this.mslCd -= dt; this.flareCd -= dt;
+    if (me.firing && me.locked && me.missiles > 0 && this.mslCd <= 0) { this.launchMissile(me); this.mslCd = 2.2; this.hud.toast('<small>LOCKED</small><b>MISSILE AWAY</b>', 'msl'); }
+    const inc = this.missileOn(me);
+    if (inc && me.flares > 0 && this.flareCd <= 0 && inc.pos.distanceTo(me.pos) < 700) { this.dropFlares(me); this.flareCd = 2.5; this.hud.toast('<small>COUNTERMEASURES</small><b>FLARES</b>', 'flr'); }
+  }
+
+  /** direction toward the lead point of a target near the crosshair (aim assist) */
+  computeAssist() {
+    const me = this.me; this.assist = null; this.leadTarget = null;
+    if (!me.alive) return;
+    let best = null, bestA = 0.3;
+    for (const p of this.planeList) {
+      if (p === me || !p.alive) continue;
+      _v.subVectors(p.pos, me.pos); const d = _v.length(); if (d > 1500) continue;
+      const a = _v.divideScalar(d).angleTo(me.fwd);
+      if (a < bestA) { bestA = a; best = p; }
+    }
+    this.leadTarget = best;
+    if (!best) return;
+    const d = best.pos.distanceTo(me.pos);
+    const lead = _v.copy(best.vel).multiplyScalar(d / (BULLET + me.speed)).add(best.pos).sub(me.pos).normalize();
+    if (lead.angleTo(me.fwd) < 0.13 && d < 1250) this.assist = (this.assistV ||= new THREE.Vector3()).copy(lead);
   }
 
   update(dt) {
@@ -427,6 +468,7 @@ export class Game {
       if (this.countdown <= 0) { this.state = 'live'; this.hud.banner('<small>WEAPONS FREE</small><b>ENGAGE</b>', 'go'); setTimeout(() => this.state === 'live' && this.me.alive && this.hud.banner(''), 1400); }
     }
 
+    this.computeAssist();
     if (this.me.alive) this.controlMe(dt); else this.input.consume();
 
     for (const p of this.planeList) {
@@ -444,6 +486,7 @@ export class Game {
         // terrain + zone
         const gh = this.world.heightAt(p.pos.x, p.pos.z);
         if (p.pos.y < gh + 3) { p.pos.y = gh + 3; this.planeDown(p, null, 'crash'); continue; }
+        if (this.world.collide(p.pos, 5)) { this.planeDown(p, null, 'crash'); continue; }
         if (p.pos.y > 5200) { p.pos.y = 5200; }
         if (this.outsideZone(p) && this.state === 'live') {
           p.hp -= this.zoneNow.dps * dt;
@@ -467,10 +510,6 @@ export class Game {
     this.updateFlares(dt);
     this.netTick(dt);
 
-    // closest target near the boresight for the lead pipper
-    let lt = null, la = 0.35;
-    for (const p of this.planeList) { if (p === this.me || !p.alive) continue; _v.subVectors(p.pos, this.me.pos); const d = _v.length(); if (d > 1500) continue; const a = _v.divideScalar(d).angleTo(this.me.fwd); if (a < la) { la = a; lt = p; } }
-    this.leadTarget = lt;
 
     // incoming missile beeps
     if (this.me.alive && this.missileOn(this.me)) { this.warnT -= dt; if (this.warnT <= 0) { this.warnT = 0.45; sfx.warn(); } }
@@ -478,6 +517,7 @@ export class Game {
     this.updateCamera(dt);
     for (const p of this.planeList) p.visual(dt, this.camera, this.time);
     this.world.update(dt);
+    if (this.me) { this.world.sun.target.position.copy(this.me.pos); this.world.sun.position.copy(this.me.pos).add(this.sunOff); }
     this.fx.update(dt, this.scene.fog, this.camera);
     if (this.me.alive) engineSound(true, this.me.throttle, this.me.boostOn);
     this.hud.update(this, dt);
@@ -497,16 +537,15 @@ export class Game {
       focus = this.spectate;
     }
     if (focus && focus.alive) {
-      const dir = focus === this.me ? this.aimDir : focus.fwd;
-      this.camDir.lerp(dir, 1 - Math.exp(-(focus === this.me ? 30 : 4) * dt)).normalize();
-      const dist = 24 + focus.speed * 0.025 + (focus.boostOn ? 6 : 0);
+      this.camDir.lerp(focus.fwd, 1 - Math.exp(-(focus === this.me ? 7 : 4) * dt)).normalize();
+      const dist = 26 + focus.speed * 0.03 + (focus.boostOn ? 6 : 0);
       const want = _v.copy(this.camDir).multiplyScalar(-dist).addScaledVector(UP, 6.5);
       this.camOff.lerp(want, 1 - Math.exp(-10 * dt));
       cam.position.copy(focus.pos).add(this.camOff);
       _w.copy(focus.pos).addScaledVector(this.camDir, 300);
       // bank the camera a little with the aircraft
       const planeUp = _v.set(0, 1, 0).applyQuaternion(focus.quat);
-      cam.up.copy(UP).lerp(planeUp, 0.18).normalize();
+      cam.up.copy(UP).lerp(planeUp, 0.3).normalize();
       cam.lookAt(_w);
     } else {
       // slow orbit over the wreck

@@ -126,6 +126,7 @@ export function rankFor(rp) {
 export function xpForLevel(level) { return 400 + level * 160; }
 
 export const MAPS = [
+  { id: 'park', name: 'Skyland', sub: 'Abandoned theme park · sunset', tag: 'New', grad: 'linear-gradient(160deg,#ffc8d8 0%,#f6a8bf 30%,#b9a8ff 62%,#5c5a8a 100%)' },
   { id: 'coast', name: 'Coastal Dawn', sub: 'Archipelago · sunrise', tag: 'Ocean', grad: 'linear-gradient(160deg,#ffb27a 0%,#f58a6b 30%,#3b6f9e 70%,#0d2a44 100%)' },
   { id: 'canyon', name: 'Red Mesa', sub: 'Desert canyons · midday', tag: 'Desert', grad: 'linear-gradient(160deg,#8ec5ff 0%,#f2c48b 45%,#c8623a 75%,#5e2a17 100%)' },
   { id: 'polar', name: 'Polar Drift', sub: 'Glacier peaks · low sun', tag: 'Arctic', grad: 'linear-gradient(160deg,#c9e3ff 0%,#8fb5d9 40%,#e9f2fb 70%,#5a7894 100%)' },

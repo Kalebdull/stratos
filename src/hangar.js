@@ -12,10 +12,10 @@ const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
 // where the drone inspects each upgrade part (aircraft local space, nose = -Z)
 const PART_SPOT = {
-  engine: (a) => [new THREE.Vector3(0, 1.2, a.L / 2 + 5), new THREE.Vector3(0, 0, a.L / 2)],
+  engine: (a) => [new THREE.Vector3(3.5, 2.6, a.L / 2 + 9), new THREE.Vector3(0, 0, a.L / 2)],
   airframe: (a) => [new THREE.Vector3(5, 4, 0), new THREE.Vector3(0, 0.5, 0)],
-  cannons: (a) => [new THREE.Vector3(2.5, 1.2, -a.L / 2 - 4), new THREE.Vector3(0, 0, -a.L / 2 + 1)],
-  avionics: (a) => [new THREE.Vector3(-2.5, 3.2, -a.L * 0.25 - 2), new THREE.Vector3(0, 1, -a.L * 0.25)],
+  cannons: (a) => [new THREE.Vector3(4, 1.8, -a.L / 2 - 6), new THREE.Vector3(0, 0, -a.L / 2 + 1)],
+  avionics: (a) => [new THREE.Vector3(-5.5, 4.2, -a.L * 0.25 - 4), new THREE.Vector3(0, 1, -a.L * 0.25)],
   missiles: (a) => [new THREE.Vector3(a.tip[0] * 0.75, -1.4, 2), new THREE.Vector3(a.tip[0] * 0.55, -0.6, 0)],
 };
 
@@ -104,29 +104,6 @@ export class Hangar {
     this.dust = new ParticlePool(s, 400, { additive: true });
     for (let i = 0; i < 260; i++) this.spawnDust(true);
 
-    // drone
-    this.drone = new THREE.Group();
-    const d = models.drone.clone(true);
-    const { root: dm } = { root: d };
-    const mats = { Paint: new THREE.MeshPhysicalMaterial({ color: 0xf2f4f7, metalness: 0.1, roughness: 0.25, clearcoat: 1 }), Trim: new THREE.MeshStandardMaterial({ color: 0x1a1d22, metalness: 0.7, roughness: 0.3 }), Dark: new THREE.MeshStandardMaterial({ color: 0x08090b, metalness: 0.8, roughness: 0.35 }), GlowAccent: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8fe3ff).multiplyScalar(3), toneMapped: false }), GlowEngine: new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8fe3ff).multiplyScalar(3), toneMapped: false }), Glass: new THREE.MeshPhysicalMaterial({ color: 0x0b1424, roughness: 0.02 }) };
-    this.rotors = [];
-    dm.traverse((o) => {
-      if (o.isMesh) { const n = (o.material.name || '').split('.')[0]; if (mats[n]) o.material = mats[n]; o.castShadow = true; }
-      if (/^Rotor/.test(o.name)) this.rotors.push(o);
-    });
-    dm.scale.setScalar(2.2);
-    this.drone.add(dm);
-    this.droneGlow = mats.GlowAccent;
-    // scan beam
-    this.beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8fe3ff).multiplyScalar(1.5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    this.beam = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 32, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2), this.beamMat);
-    s.add(this.beam);
-    const dl = new THREE.PointLight(0x9fd8ff, 10, 10, 2); dl.position.y = -0.3; this.drone.add(dl);
-    s.add(this.drone);
-    this.dronePos = new THREE.Vector3(8, 7, 8); this.droneVel = new THREE.Vector3(); this.droneLook = new THREE.Vector3();
-    this.droneTask = null; this.droneYaw = 0;
-    this.droneCtl = { yaw: 0, pos: new THREE.Vector3(10, 5, 14) };
-
     // supply crate
     this.crate = new THREE.Group();
     const c = models.crate.clone(true);
@@ -161,20 +138,20 @@ export class Hangar {
     addEventListener('pointerup', () => { if (this.dragging) { this.dragging = false; this.spinT = setTimeout(() => { this.autoSpin = true; }, 4000); } });
     addEventListener('pointermove', (e) => {
       if (!this.dragging) return;
-      if (this.droneCam) { this.droneCtl.yaw -= (e.clientX - lx) * 0.005; }
-      else { this.viewGoal.yaw -= (e.clientX - lx) * 0.006; this.viewGoal.pitch = Math.max(-0.05, Math.min(1.2, this.viewGoal.pitch + (e.clientY - ly) * 0.004)); }
+      this.viewGoal.yaw -= (e.clientX - lx) * 0.006; this.viewGoal.pitch = Math.max(0, Math.min(1.2, this.viewGoal.pitch + (e.clientY - ly) * 0.004));
       lx = e.clientX; ly = e.clientY;
     });
-    el.addEventListener('wheel', (e) => { if (!this.active || this.droneCam) return; this.viewGoal.dist = Math.max(16, Math.min(60, this.viewGoal.dist + e.deltaY * 0.03)); }, { passive: true });
+    el.addEventListener('wheel', (e) => { if (!this.active) return; this.viewGoal.dist = Math.max(16, Math.min(60, this.viewGoal.dist + e.deltaY * 0.03)); }, { passive: true });
     this.keys = new Set();
-    addEventListener('keydown', (e) => { if (this.droneCam) this.keys.add(e.code); });
+    addEventListener('keydown', (e) => { if (this.active && e.code.startsWith('Arrow') && !(e.target instanceof HTMLInputElement)) { this.keys.add(e.code); e.preventDefault(); } });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
   }
 
   showAircraft(acId, liveryId) {
     if (this.plane && this.planeId === acId) { setLivery(this.plane, liveryId); return; }
     if (this.plane) this.turntable.remove(this.plane);
-    const { root } = makeModel(acId, liveryId);
+    const { root, engineMat } = makeModel(acId, liveryId, { ownEngine: true });
+    engineMat.color.set('#ff9a4a').multiplyScalar(0.55); // idle glow, not afterburner, in the hangar
     root.position.y = 4.2;
     this.plane = root; this.planeId = acId; this.planeAc = AC[acId];
     this.turntable.add(root);
@@ -203,73 +180,10 @@ export class Hangar {
   inspect(part) {
     if (!this.plane) return;
     const [at, look] = PART_SPOT[part](this.planeAc);
-    this.droneTask = { part, at, look, t: 0 };
+    this.camTask = { at, look, t: 0 };
   }
 
-  toggleDroneCam(on) {
-    this.droneCam = on;
-    if (on) { this.droneCtl.pos.copy(this.dronePos); this.droneCtl.yaw = Math.atan2(this.dronePos.x, this.dronePos.z); this.droneTask = null; }
-  }
-
-  updateDrone(dt) {
-    const t = this.time;
-    let goal, look;
-    if (this.droneCam) {
-      const k = this.keys, sp = 9 * dt;
-      const f = _v.set(-Math.sin(this.droneCtl.yaw), 0, -Math.cos(this.droneCtl.yaw));
-      const r = _w.set(-f.z, 0, f.x);
-      if (k.has('KeyW')) this.droneCtl.pos.addScaledVector(f, sp);
-      if (k.has('KeyS')) this.droneCtl.pos.addScaledVector(f, -sp);
-      if (k.has('KeyD')) this.droneCtl.pos.addScaledVector(r, sp);
-      if (k.has('KeyA')) this.droneCtl.pos.addScaledVector(r, -sp);
-      if (k.has('KeyE') || k.has('Space')) this.droneCtl.pos.y += sp;
-      if (k.has('KeyQ') || k.has('ShiftLeft')) this.droneCtl.pos.y -= sp;
-      if (k.has('ArrowLeft')) this.droneCtl.yaw += dt * 1.6;
-      if (k.has('ArrowRight')) this.droneCtl.yaw -= dt * 1.6;
-      this.droneCtl.pos.y = Math.max(1.2, Math.min(18, this.droneCtl.pos.y));
-      const rr = Math.hypot(this.droneCtl.pos.x, this.droneCtl.pos.z);
-      if (rr > 40) this.droneCtl.pos.multiplyScalar(40 / rr);
-      goal = this.droneCtl.pos;
-      look = _w.copy(goal).add(new THREE.Vector3(-Math.sin(this.droneCtl.yaw), 0, -Math.cos(this.droneCtl.yaw)));
-    } else if (this.droneTask && this.plane) {
-      const tk = this.droneTask; tk.t += dt;
-      goal = this.plane.localToWorld(tk.at.clone());
-      look = this.plane.localToWorld(tk.look.clone());
-      if (tk.t > 4.2) this.droneTask = null;
-    } else {
-      const a = t * 0.22;
-      goal = _v.set(Math.cos(a) * 17, 7.5 + Math.sin(t * 0.7) * 2.2, Math.sin(a * 1.3) * 13);
-      look = _w.set(0, 3, 0);
-    }
-    // critically damped follow
-    const acc = goal.clone().sub(this.dronePos).multiplyScalar(this.droneCam ? 30 : 6).addScaledVector(this.droneVel, this.droneCam ? -10 : -4.2);
-    this.droneVel.addScaledVector(acc, dt);
-    this.dronePos.addScaledVector(this.droneVel, dt);
-    this.drone.position.copy(this.dronePos);
-    this.drone.position.y += Math.sin(t * 3.1) * 0.06;
-    this.droneLook.lerp(look, 1 - Math.exp(-5 * dt));
-    const dx = this.droneLook.x - this.dronePos.x, dz = this.droneLook.z - this.dronePos.z;
-    const yaw = Math.atan2(dx, dz);
-    this.drone.rotation.order = 'YXZ';
-    this.drone.rotation.y = yaw + Math.PI; // model nose is -Z (Blender +Y)
-    // tilt into motion
-    const lv = this.droneVel.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -(yaw + Math.PI));
-    this.drone.rotation.x = THREE.MathUtils.clamp(lv.z * 0.04, -0.35, 0.35);
-    this.drone.rotation.z = THREE.MathUtils.clamp(-lv.x * 0.05, -0.4, 0.4);
-    this.rotors.forEach((r, i) => { r.rotation.y += dt * 40 * (i % 2 ? 1 : -1); });
-    // scan beam toward the inspected part
-    const scanning = !!this.droneTask && this.droneTask.t > 1.2;
-    this.beamMat.opacity += ((scanning ? 0.28 : 0) - this.beamMat.opacity) * Math.min(1, dt * 6);
-    if (this.beamMat.opacity > 0.01) {
-      this.beam.position.copy(this.dronePos);
-      this.beam.lookAt(this.droneLook);
-      const len = this.dronePos.distanceTo(this.droneLook);
-      const sweep = 1.4 + Math.sin(t * 6) * 0.6;
-      this.beam.scale.set(sweep, sweep, len);
-      if (scanning && Math.random() < 0.5) this.burst.emit(this.droneLook.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2)), new THREE.Vector3(0, 1.5, 0), { life: 0.6, size: 0.15, color: 0x8fe3ff, bright: 2 });
-    }
-    this.beam.visible = this.beamMat.opacity > 0.01;
-  }
+  toggleDroneCam() { /* the drone is the camera now */ }
 
   celebrate(color = 0x8fe3ff) {
     if (!this.plane) return;
@@ -359,7 +273,7 @@ export class Hangar {
   update(dt) {
     this.time += dt;
     const v = this.view, g = this.viewGoal;
-    if (this.autoSpin && !this.droneCam) g.yaw += dt * 0.06;
+    if (this.autoSpin) g.yaw += dt * 0.07;
     const k = 1 - Math.exp(-3 * dt);
     v.yaw += (g.yaw - v.yaw) * k; v.pitch += (g.pitch - v.pitch) * k; v.dist += (g.dist - v.dist) * k; v.target.lerp(g.target, k);
     if (this.plane) {
@@ -368,18 +282,35 @@ export class Hangar {
       this.plane.rotation.z = Math.sin(this.time * 0.6) * 0.025;
       this.turntable.rotation.y += dt * 0.08;
     }
-    const cam = this.camera;
-    if (this.droneCam) {
-      _v.set(Math.sin(this.droneCtl.yaw), 0.35, Math.cos(this.droneCtl.yaw)).multiplyScalar(5);
-      cam.position.lerp(_w.copy(this.dronePos).add(_v), 1 - Math.exp(-8 * dt));
-      cam.lookAt(_v.copy(this.dronePos).add(new THREE.Vector3(-Math.sin(this.droneCtl.yaw) * 8, -0.5, -Math.cos(this.droneCtl.yaw) * 8)));
-    } else {
-      cam.position.set(Math.sin(v.yaw) * Math.cos(v.pitch) * v.dist, Math.sin(v.pitch) * v.dist, Math.cos(v.yaw) * Math.cos(v.pitch) * v.dist).add(v.target);
-      cam.position.y = Math.max(0.8, cam.position.y);
-      cam.lookAt(v.target);
+    const cam = this.camera, t = this.time;
+    // drone-view camera: slow orbit with altitude swells, gentle drift and a little handheld float
+    const k2 = this.keys;
+    if (this.active && k2.size) {
+      if (k2.has('ArrowLeft')) g.yaw += dt * 1.2;
+      if (k2.has('ArrowRight')) g.yaw -= dt * 1.2;
+      if (k2.has('ArrowUp')) g.pitch = Math.min(1.2, g.pitch + dt * 0.6);
+      if (k2.has('ArrowDown')) g.pitch = Math.max(0.0, g.pitch - dt * 0.6);
+      this.autoSpin = false; clearTimeout(this.spinT); this.spinT = setTimeout(() => { this.autoSpin = true; }, 5000);
     }
+    const yaw = v.yaw + Math.sin(t * 0.13) * 0.22, pitch = Math.max(0.02, v.pitch + Math.sin(t * 0.21) * 0.07), dist = v.dist * (1 + Math.sin(t * 0.17) * 0.1);
+    const orbit = _v.set(Math.sin(yaw) * Math.cos(pitch) * dist, Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist).add(v.target);
+    const look = _w.copy(v.target);
+    const tk = this.camTask;
+    if (tk && this.plane) {
+      tk.t += dt;
+      const blend = Math.min(1, tk.t / 1.1) * Math.min(1, Math.max(0, (4.6 - tk.t) / 1.1));
+      orbit.lerp(this.plane.localToWorld(tk.at.clone().multiplyScalar(1.25)), blend);
+      look.lerp(this.plane.localToWorld(tk.look.clone()), blend);
+      if (tk.t > 4.6) this.camTask = null;
+    }
+    orbit.x += Math.sin(t * 1.3) * 0.08; orbit.y += Math.sin(t * 1.7 + 1) * 0.1; orbit.z += Math.cos(t * 1.1) * 0.08;
+    orbit.y = Math.max(0.9, orbit.y);
+    cam.position.lerp(orbit, 1 - Math.exp(-6 * dt));
+    this.camLook = (this.camLook || look.clone()).lerp(look, 1 - Math.exp(-6 * dt));
+    cam.up.set(Math.sin(t * 0.4) * 0.02, 1, 0).normalize();
+    cam.lookAt(this.camLook);
+    this.droneAlt = cam.position.y; this.droneDist = cam.position.distanceTo(this.camLook);
     cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
-    this.updateDrone(dt);
     this.updateCrate(dt);
     if (this.pulse > 0) { this.pulse -= dt; }
     if (Math.random() < dt * 8) this.spawnDust(false);

@@ -42,6 +42,11 @@ def M():
         glass=mat('Glass', (0.05, 0.08, 0.12), 0.0, 0.05),
         engine=mat('GlowEngine', (1, 0.5, 0.2), 0, 0.5, emit=(1, 0.55, 0.25)),
         accent=mat('GlowAccent', (0.4, 0.9, 1), 0, 0.5, emit=(0.4, 0.9, 1.0)),
+        navr=mat('NavRed', (1, 0.1, 0.12), 0, 0.3, emit=(1, 0.08, 0.1)),
+        navg=mat('NavGreen', (0.1, 1, 0.4), 0, 0.3, emit=(0.1, 1, 0.45)),
+        helmet=mat('Helmet', (0.95, 0.95, 0.97), 0.1, 0.25),
+        visor=mat('Visor', (0.9, 0.6, 0.2), 0.9, 0.08),
+        seat=mat('Seat', (0.08, 0.08, 0.09), 0.2, 0.7),
     )
 
 
@@ -256,10 +261,22 @@ def nozzle(mm, x, y, z, r, length=1.3, rings=True):
 
 def canopy(mm, y, z, ln, w, h):
     w *= 0.72; h *= 1.12; ln *= 0.92
-    out = [prim('sphere', mm['glass'], loc=(0, y, z), scale=(w, ln, h), segments=40, ring_count=20, ang=80)]
-    # canopy frame bow + sill
-    out.append(tube([(-w * 0.98, y - ln * 0.15, z - h * 0.05), (0, y - ln * 0.12, z + h * 1.0), (w * 0.98, y - ln * 0.15, z - h * 0.05)],
-                    0.035, mm['trim'], 'bow'))
+    out = [prim('sphere', mm['glass'], loc=(0, y, z), scale=(w, ln, h), segments=48, ring_count=24, ang=80)]
+    # canopy frame: windscreen bow, rear bow, sill ring
+    for fy in (0.42, -0.15):
+        out.append(tube([(-w * 0.97 * math.sqrt(1 - fy * fy), y + ln * fy, z), (0, y + ln * fy, z + h * math.sqrt(1 - fy * fy)),
+                         (w * 0.97 * math.sqrt(1 - fy * fy), y + ln * fy, z)], 0.032, mm['trim'], 'bow'))
+    ring = [(math.cos(a) * w * 1.0, y + math.sin(a) * ln * 1.0, z - 0.01) for a in [i * 2 * math.pi / 40 for i in range(41)]]
+    out.append(tube(ring, 0.04, mm['trim'], 'sill'))
+    # cockpit: seat, pilot with helmet + gold visor, instrument coaming
+    sy = y - ln * 0.28
+    out.append(prim('cube', mm['seat'], loc=(0, sy - 0.12, z - h * 0.2), scale=(w * 0.42, 0.14, h * 0.75), bevel=0.04))
+    out.append(prim('cube', mm['seat'], loc=(0, sy + 0.15, z - h * 0.65), scale=(w * 0.38, 0.3, 0.12), bevel=0.04))
+    out.append(prim('sphere', mm['seat'], loc=(0, sy + 0.12, z - h * 0.1), scale=(w * 0.36, 0.2, h * 0.38), segments=20, ring_count=10, ang=80))
+    out.append(prim('sphere', mm['helmet'], loc=(0, sy + 0.16, z + h * 0.42), radius=min(0.19, h * 0.36), segments=24, ring_count=12, ang=80))
+    out.append(prim('sphere', mm['visor'], loc=(0, sy + 0.27, z + h * 0.42), scale=(0.15, 0.09, 0.1), segments=20, ring_count=10, ang=80))
+    out.append(prim('cube', mm['seat'], loc=(0, y + ln * 0.42, z - h * 0.15), scale=(w * 0.8, 0.18, h * 0.22), bevel=0.05))
+    out.append(prim('cube', mm['accent'], loc=(0, y + ln * 0.36, z + h * 0.1), rot=(-0.6, 0, 0), scale=(w * 0.28, 0.005, h * 0.16)))
     return out
 
 
@@ -309,6 +326,34 @@ def build_plane(spec):
             p = wing_pt(w, 1.0, 0.5)
             for sgn in (1, -1):
                 parts.append(prim('cube', mm['accent'], loc=(sgn * (p[0] + 0.02), p[1], p[2]), scale=(0.05, w['tipC'] * 0.4, 0.05), bevel=0.02))
+    # control-surface hinge lines and aileron cuts on every flying surface
+    for w in spec['wings']:
+        if w['span'] < 1.5:
+            continue
+        def tsurf(sv, cf):
+            c = w['rootC'] + (w['tipC'] - w['rootC']) * sv
+            tk = w.get('thick', 0.06) * (1 - 0.3 * sv)
+            x, yy, zz = wing_pt(w, sv, cf)
+            return (x, yy, zz + naca(cf, tk) * c + 0.008)
+        s0 = 0.08 if w['root'][0] > 0 else 0.28
+        hinge = [tsurf(sv, 0.74) for sv in (s0, 0.55, 0.94)]
+        cuts = [[tsurf(sv, cf) for cf in (0.74, 0.88, 0.995)] for sv in (s0, 0.55, 0.94)]
+        for sgn in (1, -1):
+            parts.append(tube([(sgn * p[0], p[1], p[2]) for p in hinge], 0.014, mm['dark'], 'hinge'))
+            for cl in cuts:
+                parts.append(tube([(sgn * p[0], p[1], p[2]) for p in cl], 0.012, mm['dark'], 'cut'))
+    mw = max(spec['wings'], key=lambda w: w['root'][0] + w['span'])
+    tp = wing_pt(mw, 1.0, 0.35)
+    parts.append(prim('sphere', mm['navg'], loc=(tp[0] + 0.04, tp[1], tp[2]), radius=0.09, segments=12, ring_count=8, ang=80))
+    parts.append(prim('sphere', mm['navr'], loc=(-tp[0] - 0.04, tp[1], tp[2]), radius=0.09, segments=12, ring_count=8, ang=80))
+    # formation light slabs + gun port + panel trim on the spine
+    for sgn in (1, -1):
+        parts.append(prim('cube', mm['accent'], loc=(sgn * R * ws * 0.98, L * 0.12, 0.05), scale=(0.01, 0.38, 0.035), bevel=0.008))
+        parts.append(prim('cube', mm['accent'], loc=(sgn * R * ws * 0.9, -L * 0.3, 0.1), scale=(0.01, 0.38, 0.035), bevel=0.008))
+    parts.append(prim('cyl', mm['dark'], loc=(R * ws * 0.62, L * 0.3, top * 0.35), rot=(math.pi / 2, 0, 0), radius=0.06, depth=0.5, vertices=12))
+    parts.append(prim('cube', mm['dark'], loc=(R * ws * 0.58, L * 0.27, top * 0.35), scale=(0.08, 0.5, 0.05), bevel=0.02))
+    for k in range(4):
+        parts.append(prim('cube', mm['trim'], loc=(0, L * (0.05 - k * 0.09), top * 1.0 + 0.04), scale=(R * 0.22, 0.03, 0.03), bevel=0.01))
     for f in spec.get('fins', []):
         parts += fin(mm['paint'], f['x'], f['y'], f.get('z', top * 0.6), f['h'], f['rootC'], f['tipC'], f['sweep'],
                      cant=f.get('cant', 0), mirror=f['x'] != 0)

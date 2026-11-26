@@ -109,7 +109,7 @@ export class Tracers {
       if (n >= this.max) break;
       V.copy(b.vel).normalize();
       this.q.setFromUnitVectors(this.z, V);
-      this.s.set(1, 1, 22);
+      this.s.set(1.4, 1.4, 28);
       this.m.compose(V.copy(b.pos).addScaledVector(b.vel, -0.01), this.q, this.s);
       this.mesh.setMatrixAt(n, this.m);
       this.mesh.instanceColor.setXYZ(n, b.color.r, b.color.g, b.color.b);

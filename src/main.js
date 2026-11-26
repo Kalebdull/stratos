@@ -68,15 +68,11 @@ class App {
     $('#p-quit').onclick = () => { this.pause(false); if (this.game) this.game.finish('Left the match'); };
     addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && this.state === 'game' && this.game?.state !== 'over') { this.pause(!this.paused); }
-      if (e.code === 'Escape' && this.hangar.droneCam) { this.hangar.toggleDroneCam(false); $('#dronecam-hint').classList.remove('on'); }
-    });
-    document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && this.state === 'game' && this.game?.state !== 'over' && !this.input.isTouch && !this.paused && this.game?.time > 1) this.pause(true);
     });
     // touch buttons
     document.querySelectorAll('#hud .h-touch button').forEach((b) => {
       const k = b.dataset.k;
-      const set = (v) => { const t = this.input.touch; if (k === 'fire') t.fire = v; if (k === 'boost') t.boost = v; if (v && k === 'msl') t.msl = true; if (v && k === 'flare') t.flare = true; };
+      const set = (v) => { const t = this.input.touch; if (k === 'fire') t.fire = v; if (k === 'boost') t.boost = v; };
       b.addEventListener('touchstart', (e) => { e.preventDefault(); set(true); }, { passive: false });
       b.addEventListener('touchend', (e) => { e.preventDefault(); set(false); }, { passive: false });
     });
@@ -87,7 +83,6 @@ class App {
     this.paused = on && !this.game?.net ? true : on;
     $('#pause').classList.toggle('on', on);
     this.input.enable(!on);
-    if (!on) this.input.lock();
   }
 
   toHangar() {
@@ -136,7 +131,6 @@ class App {
       this.ui.show('hud');
       document.body.classList.add('in-game');
       this.input.enable(true);
-      this.input.lock();
       $('#loading').classList.remove('on');
     }, 60);
   }
@@ -172,11 +166,18 @@ class App {
       this.bloom.strength = 0.5; this.bloom.threshold = 0.85;
     } else {
       this.hangar.update(dt);
+      if (!this.dcT || performance.now() - this.dcT > 120) {
+        this.dcT = performance.now();
+        const s = Math.floor(this.hangar.time);
+        $('#dc-time').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+        $('#dc-alt').textContent = (this.hangar.droneAlt || 0).toFixed(1);
+        $('#dc-rng').textContent = (this.hangar.droneDist || 0).toFixed(1);
+      }
       scene = this.hangar.scene; cam = this.hangar.camera;
       this.bloom.strength = 0.42; this.bloom.threshold = 0.9;
       this.renderer.toneMappingExposure = 0.95;
     }
-    this.renderer.shadowMap.enabled = !this.game;
+    this.renderer.shadowMap.enabled = true;
     this.renderPass.scene = scene; this.renderPass.camera = cam;
     this.composer.render(dt);
   }

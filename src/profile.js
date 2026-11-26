@@ -16,7 +16,7 @@ function fresh() {
     pity: { standard: 0, elite: 0 },
     lastDaily: 0,
     settings: { sens: 1, sound: true, invertY: false, quality: 'high' },
-    map: 'coast',
+    map: 'park',
   };
 }
 

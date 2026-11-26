@@ -11,7 +11,7 @@ export const models = {};
 
 export async function loadAll(onProgress) {
   const loader = new GLTFLoader();
-  const ids = [...AIRCRAFT.map((a) => a.id), 'drone', 'crate'];
+  const ids = [...AIRCRAFT.map((a) => a.id), 'crate', 'park'];
   let done = 0;
   await Promise.all(ids.map((id) => new Promise((res, rej) => {
     loader.load(`${BASE}models/${id}.glb`, (g) => {
@@ -32,11 +32,32 @@ export function liveryMaterials(liveryId) {
     Paint: new THREE.MeshPhysicalMaterial({ color: l.paint, metalness: l.metal, roughness: l.rough, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1 }),
     Trim: new THREE.MeshPhysicalMaterial({ color: l.trim, metalness: 0.65, roughness: 0.32, clearcoat: 0.6, clearcoatRoughness: 0.15 }),
     Dark: new THREE.MeshStandardMaterial({ color: 0x0b0c0f, metalness: 0.9, roughness: 0.38 }),
-    Glass: new THREE.MeshPhysicalMaterial({ color: 0x0b1424, metalness: 0.1, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0, iridescence: 0.7, iridescenceIOR: 1.5, envMapIntensity: 2.2 }),
+    Glass: new THREE.MeshPhysicalMaterial({ color: 0x223852, metalness: 0.0, roughness: 0.02, clearcoat: 1, clearcoatRoughness: 0, iridescence: 0.6, iridescenceIOR: 1.5, envMapIntensity: 2.4, transparent: true, opacity: 0.42, depthWrite: false }),
     GlowAccent: new THREE.MeshBasicMaterial({ color: glow(l.accent, 2.6), toneMapped: false }),
     GlowEngine: new THREE.MeshBasicMaterial({ color: glow('#ff9a4a', 2.0), toneMapped: false }),
   };
   for (const k in m) m[k].name = k; // keep names so setLivery() can re-swap later
+  // Paint detail in object space: panel lines, lighter belly (countershading) and accent stripes
+  m.Paint.onBeforeCompile = (sh) => {
+    sh.uniforms.uAccent = { value: new THREE.Color(l.accent) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOP = position; vON = normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOP; varying vec3 vON; uniform vec3 uAccent;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.7 + 0.28, smoothstep(0.05, -0.7, vON.y));
+        float onWing = step(2.4, abs(vOP.x)) * step(abs(vOP.y), 0.7);
+        float stripe = onWing * (1.0 - smoothstep(0.22, 0.3, abs(abs(vOP.x) - 3.6)));
+        float band = step(1.2, vOP.y) * (1.0 - smoothstep(0.18, 0.26, abs(vOP.y - 2.1)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uAccent, clamp(stripe + band, 0.0, 1.0) * 0.85);
+        vec3 q = vOP * vec3(1.05, 1.3, 0.62);
+        vec3 d = abs(fract(q + 0.5) - 0.5);
+        vec3 w = fwidth(q) * 1.1 + 1e-4;
+        float lz = 1.0 - smoothstep(w.z * 0.6, w.z * 1.6, d.z);
+        float lx = (1.0 - smoothstep(w.x * 0.6, w.x * 1.6, d.x)) * (1.0 - onWing * 0.0);
+        float panel = max(lz, lx * 0.8);
+        diffuseColor.rgb *= 1.0 - panel * 0.22;`);
+  };
+  m.Paint.customProgramCacheKey = () => 'paint-detail';
   matCache.set(liveryId, m);
   return m;
 }

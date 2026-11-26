@@ -49,7 +49,11 @@
       </div>
     </header>
     <main id="pane" class="pane"></main>
-    <div id="dronecam-hint" class="dronecam-hint">DRONE CAM · W A S D move · Q/E down/up · drag or ← → to turn · Esc to exit</div>
+    <div class="dcam" id="dcam" aria-hidden="true">
+      <i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i>
+      <div class="dcam-top"><span class="rec"></span>DRONE CAM <em id="dc-time">00:00</em></div>
+      <div class="dcam-bot"><span>ALT <b id="dc-alt">0.0</b> m</span><span>RNG <b id="dc-rng">0.0</b> m</span><span class="hint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> fly the drone</span></div>
+    </div>
   </section>
 
   <section class="screen" id="hud"></section>

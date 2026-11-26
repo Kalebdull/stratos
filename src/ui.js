@@ -65,8 +65,6 @@ export class UI {
     const pane = $('#pane');
     pane.className = 'pane pane-' + tab;
     pane.innerHTML = '';
-    this.app.hangar.toggleDroneCam(false);
-    $('#dronecam-hint').classList.remove('on');
     this.app.hangar.setMode(tab === 'play' ? 'play' : tab);
     const ac = profile.selected;
     this.app.hangar.showAircraft(ac, liveryOf(ac));
@@ -82,6 +80,7 @@ export class UI {
       <div class="play-head">
         <div class="eyebrow">READY ROOM</div>
         <h1>Choose your fight.</h1>
+        <div class="keys"><kbd>←</kbd><kbd>→</kbd> turn <kbd>↑</kbd><kbd>↓</kbd> climb / dive <kbd>SPACE</kbd> shoot <kbd>SHIFT</kbd> boost</div>
         <div class="flying"><span style="color:${RARITY[a.rarity].color}">${RARITY[a.rarity].name}</span> · ${a.name} · ${LIV[liveryOf(a.id)].name} · ${Math.round(st.maxSpeed * 1.944)} kts · ${st.hp} HP</div>
       </div>
       <div class="modes">
@@ -252,7 +251,6 @@ export class UI {
           return `<button class="lv ${liveryOf(sel) === l.id ? 'on' : ''} ${own ? '' : 'locked'}" data-l="${l.id}" title="${own ? l.name : 'Find in supply boxes'}" style="--a:${l.paint};--b:${l.trim};--c:${l.accent};--r:${RARITY[l.rarity].color}"></button>`;
         }).join('')}</div>
         <div class="liv-name" id="liv-name">${LIV[liveryOf(sel)].name}</div>
-        <button class="btn ghost wide mt" id="dronecam">◎ Fly the inspection drone</button>
       </div>`;
     $$('.fl', p).forEach((b) => b.onclick = () => {
       if (b.classList.contains('locked')) { this.toast('Unlock this airframe from a supply box.'); return; }
@@ -278,12 +276,6 @@ export class UI {
         $$('.lv', p).forEach((x) => x.classList.toggle('on', x === b));
       };
     });
-    $('#dronecam', p).onclick = () => {
-      const on = !this.app.hangar.droneCam;
-      this.app.hangar.toggleDroneCam(on);
-      $('#dronecam-hint').classList.toggle('on', on);
-      $('#dronecam', p).textContent = on ? '✕ Exit drone cam' : '◎ Fly the inspection drone';
-    };
   }
 
   // ------------------------------------------------------------- SUPPLY
@@ -438,12 +430,10 @@ export class UI {
     m.classList.add('on');
     m.querySelector('.st-body').innerHTML = `
       <h2>Settings</h2>
-      <label>Mouse sensitivity <input type="range" min="0.3" max="2.5" step="0.05" value="${s.sens}" id="st-sens"></label>
-      <label class="chk"><input type="checkbox" id="st-inv" ${s.invertY ? 'checked' : ''}> Invert pitch</label>
+      <label class="chk"><input type="checkbox" id="st-inv" ${s.invertY ? 'checked' : ''}> Flight-sim pitch (↓ climbs, ↑ dives)</label>
       <label class="chk"><input type="checkbox" id="st-snd" ${s.sound ? 'checked' : ''}> Sound</label>
       <label>Graphics <select id="st-q"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>High</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>Performance</option></select></label>
       <div class="row"><button class="btn primary" id="st-done">Done</button></div>`;
-    $('#st-sens').oninput = (e) => { s.sens = +e.target.value; save(); };
     $('#st-inv').onchange = (e) => { s.invertY = e.target.checked; save(); };
     $('#st-snd').onchange = (e) => { s.sound = e.target.checked; setSound(s.sound); save(); };
     $('#st-q').onchange = (e) => { s.quality = e.target.value; save(); this.app.applyQuality(); };

@@ -7,6 +7,7 @@ import { Ribbon } from './fx.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const _l = new THREE.Vector3(), _r = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _inv = new THREE.Quaternion(), _v = new THREE.Vector3();
 export const FWD = new THREE.Vector3(0, 0, -1);
+export const SPEED_K = 0.72; // arcade pace: slower than real jets so threading the rides is possible
 const BOOST_GLOW = new THREE.Color(1.0, 1.8, 3.2);
 
 const flameGeo = new THREE.ConeGeometry(1, 1, 20, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
@@ -61,7 +62,7 @@ export class Plane {
 
   respawn() {
     this.maxHp = this.stats.hp; this.hp = this.maxHp;
-    this.speed = this.stats.maxSpeed * 0.8; this.throttle = 0.75; this.boosting = false; this.energy = this.stats.boostCap;
+    this.speed = this.stats.maxSpeed * SPEED_K * 0.85; this.throttle = 0.75; this.boosting = false; this.energy = this.stats.boostCap;
     this.heat = 0; this.overheated = false; this.gunCd = 0; this.gunSide = 1; this.firing = false;
     this.missiles = this.stats.missiles; this.missileReload = 0; this.flares = this.stats.flares; this.flareReload = 0;
     this.lockTarget = null; this.lockT = 0; this.locked = false;
@@ -107,12 +108,12 @@ export class Plane {
     if (boostOn) this.energy = Math.max(0, this.energy - dt * 0.27);
     else this.energy = Math.min(this.stats.boostCap, this.energy + dt * 0.12);
     this.boostOn = boostOn;
-    const vmax = this.stats.maxSpeed * (boostOn ? 1.45 : 1);
-    const target = 85 + (vmax - 85) * (0.3 + 0.7 * this.throttle);
+    const vmax = this.stats.maxSpeed * SPEED_K * (boostOn ? 1.45 : 1);
+    const target = 60 + (vmax - 60) * (0.3 + 0.7 * this.throttle);
     this.speed += (target - this.speed) * (boostOn ? 1.3 : 0.55) * dt;
     this.speed += -this.fwd.y * 32 * dt;
     this.speed -= this.turnLoad * 16 * dt;
-    this.speed = clamp(this.speed, 70, vmax * 1.25);
+    this.speed = clamp(this.speed, 55, vmax * 1.25);
     this.pos.addScaledVector(this.fwd, this.speed * dt);
     this.vel.copy(this.fwd).multiplyScalar(this.speed);
     // weapon housekeeping

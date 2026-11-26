@@ -36,9 +36,9 @@ export class Hud {
       <div class="h-warn" id="h-warn"></div>
       <div class="h-banner" id="h-banner"></div>
       <div class="h-toast" id="h-toast"></div>
-      <div class="h-help" id="h-help">Mouse aim · Click/Space fire · Right-click/F missile · Shift boost · W/S throttle · A/D roll · C flares · Esc menu</div>
+      <div class="h-help" id="h-help"><kbd>←</kbd><kbd>→</kbd> turn <kbd>↑</kbd><kbd>↓</kbd> climb / dive <kbd>SPACE</kbd> shoot <kbd>SHIFT</kbd> boost <span>missiles &amp; flares are automatic</span></div>
       <div class="h-touch" id="h-touch">
-        <button data-k="fire">FIRE</button><button data-k="msl">MSL</button><button data-k="boost">BOOST</button><button data-k="flare">FLR</button>
+        <button data-k="boost">BOOST</button><button data-k="fire">FIRE</button>
       </div>
       <div class="h-mwarn" id="h-mwarn"><i></i></div>
       <div class="h-click" id="h-click">CLICK TO TAKE THE STICK</div>`;
@@ -59,7 +59,7 @@ export class Hud {
     this.el['alive-l'].textContent = isBr ? 'ALIVE' : 'FIRST TO ' + game.scoreLimit;
     this.el.zone.style.display = isBr ? '' : 'none';
     this.el.touch.style.display = game.input.isTouch ? '' : 'none';
-    this.el.help.textContent = game.input.isTouch ? 'Drag left side to steer · buttons to fight' : this.el.help.textContent;
+    if (game.input.isTouch) this.el.help.textContent = 'Drag on the left to steer · hold FIRE to shoot';
     this.el.ac.textContent = game.me.ac.name.toUpperCase();
   }
 
@@ -75,6 +75,17 @@ export class Hud {
     while (this.el.feed.children.length > 6) this.el.feed.lastChild.remove();
   }
   hitmarker(kill) { this.hitT = 0.18; this.el.hit.classList.toggle('kill', !!kill); }
+  dmgNumber(pos, dmg, cam) {
+    _v.copy(pos).project(cam);
+    if (_v.z > 1) return;
+    const d = document.createElement('div');
+    d.className = 'h-dmg';
+    d.textContent = Math.round(dmg);
+    d.style.left = `${(_v.x * 0.5 + 0.5) * innerWidth + (Math.random() - 0.5) * 30}px`;
+    d.style.top = `${(-_v.y * 0.5 + 0.5) * innerHeight - 20}px`;
+    this.root.appendChild(d);
+    setTimeout(() => d.remove(), 700);
+  }
   hurt(k) { this.vig = Math.min(1, this.vig + k); }
   toast(html, cls = '') {
     const t = this.el.toast; t.innerHTML = html; t.className = 'h-toast show ' + cls;
@@ -101,7 +112,7 @@ export class Hud {
 
     // sights
     place(el.bore, proj(_v.copy(me.fwd).multiplyScalar(900).add(me.pos)), alive);
-    place(el.aim, proj(_v.copy(g.aimDir).multiplyScalar(900).add(me.pos)), alive);
+    el.aim.style.opacity = 0;
     el.heat.style.strokeDashoffset = 163 * (1 - me.heat);
     el.bore.classList.toggle('over', me.overheated);
 
@@ -109,7 +120,7 @@ export class Hud {
     const lt = me.lockTarget || g.leadTarget;
     if (alive && lt && lt.alive) {
       const d = lt.pos.distanceTo(me.pos);
-      const lead = _v.copy(lt.vel).multiplyScalar(d / (1150 + me.speed)).add(lt.pos);
+      const lead = _v.copy(lt.vel).multiplyScalar(d / (950 + me.speed)).add(lt.pos);
       place(el.lead, proj(lead), d < 1500);
     } else el.lead.style.opacity = 0;
     if (alive && me.lockTarget && me.lockTarget.alive) {
@@ -164,8 +175,9 @@ export class Hud {
 
     // warnings
     const inc = me.alive ? g.missileOn(me) : null;
+    void 0;
     const outside = me.alive && g.outsideZone(me);
-    el.warn.textContent = inc ? 'MISSILE INBOUND — PRESS C FOR FLARES' : outside ? 'OUTSIDE THE ZONE — RETURN NOW' : me.alive && me.hp / me.maxHp < 0.3 ? 'AIRFRAME CRITICAL' : '';
+    el.warn.textContent = inc ? 'MISSILE INBOUND — BREAK TURN!' : outside ? 'OUTSIDE THE ZONE — RETURN NOW' : me.alive && me.hp / me.maxHp < 0.3 ? 'AIRFRAME CRITICAL' : '';
     el.warn.className = 'h-warn' + (inc || outside ? ' show' : me.alive && hpk < 0.3 ? ' show soft' : '');
     if (inc) {
       const s = proj(inc.pos);
@@ -184,7 +196,7 @@ export class Hud {
     this.helpT -= dt;
     if (this.helpT < 0) el.help.style.opacity = 0;
 
-    el.click.classList.toggle('on', !g.input.locked && !g.input.isTouch && me.alive && g.state !== 'over');
+    el.click.classList.remove('on');
     this.drawRadar(g);
   }
 
